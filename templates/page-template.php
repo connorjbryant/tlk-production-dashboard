@@ -156,6 +156,13 @@ $selectedBg = plugin_dir_url(dirname(__FILE__)) . 'images/' . $currentMonth . '.
             </div>
 
             <script type="application/json" id="tlk-entry-settings"><?php echo wp_json_encode(array('enabled' => get_option('tlk_advanced_departments', array()), 'notes' => get_option('tlk_notes_departments', array()), 'parts' => array_combine(array('Pouring','Machining','Assembly & Packaging','Flex Rock'), array_map('tlk_saved_parts', array('Pouring','Machining','Assembly & Packaging','Flex Rock'))))); ?></script>
+            <?php if (tlk_can_backdate_production()) : ?>
+                <div class="production-entry-field">
+                    <label for="tlk-production-date">Production date:</label>
+                    <input type="date" name="production_date" id="tlk-production-date" value="<?php echo esc_attr(wp_date('Y-m-d')); ?>" max="<?php echo esc_attr(wp_date('Y-m-d')); ?>" min="1000-01-01" required>
+                    <small>Select the date production occurred. Applies to all entries in this submission.</small>
+                </div>
+            <?php endif; ?>
             <div class="production-entry-list" id="production-entry-list">
                 <div class="production-entry-row">
                     <div class="production-entry-field">
@@ -243,7 +250,8 @@ $selectedBg = plugin_dir_url(dirname(__FILE__)) . 'images/' . $currentMonth . '.
                         $entry['entry_date'],
                         wp_timezone()
                     );
-                    $expires_at = $entry_time->modify('+24 hours');
+                    $submitted_time = new DateTimeImmutable($entry['submitted_at'] ?? $entry['entry_date'], wp_timezone());
+                    $expires_at = $submitted_time->setTimestamp($submitted_time->getTimestamp() + DAY_IN_SECONDS);
                     ?>
 
                     <details class="recent-entry">
@@ -257,7 +265,7 @@ $selectedBg = plugin_dir_url(dirname(__FILE__)) . 'images/' . $currentMonth . '.
                             <span class="recent-entry__meta">
                                 <?php echo esc_html(
                                     wp_date(
-                                        'D, M j, g:i a',
+                                        'D, M j, Y',
                                         $entry_time->getTimestamp()
                                     )
                                 ); ?>

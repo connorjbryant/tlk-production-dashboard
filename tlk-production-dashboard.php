@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TLK Production Dashboard
  * Description: Production dashboard for TLK Precision
- * Version: 4.0.7
+ * Version: 4.0.8
  * License: GPL-2.0+
  */
 
@@ -23,7 +23,7 @@ function tlk_dash_enqueue_assets(){
         return;
     }
 
-    $version = '4.0.7';
+    $version = '4.0.8';
 
     wp_enqueue_style(
         'tlk_dash_styles',
@@ -237,6 +237,7 @@ function tlk_create_production_table(){
         hours_worked DECIMAL(5,2) NOT NULL DEFAULT 10.00,
         entry_notes TEXT NULL,
         entry_date DATETIME NOT NULL,
+        submitted_at DATETIME DEFAULT NULL,
         updated_at DATETIME DEFAULT NULL,
         PRIMARY KEY (id),
         KEY user_id (user_id),
@@ -279,14 +280,18 @@ add_action('init', function () {
  * dbDelta safely updates an existing table without removing its data.
  */
 function tlk_maybe_upgrade_production_table() {
-    $db_version = '1.1.0';
+    $db_version = '1.2.0';
 
     if (get_option('tlk_production_db_version') === $db_version) {
         return;
     }
 
     tlk_create_production_table();
-    update_option('tlk_production_db_version', $db_version);
+    global $wpdb;
+    $table = $wpdb->prefix . 'tlk_production';
+    if ($wpdb->get_var($wpdb->prepare("SHOW COLUMNS FROM `{$table}` LIKE %s", 'submitted_at')) === 'submitted_at') {
+        update_option('tlk_production_db_version', $db_version);
+    }
 }
 add_action('init', 'tlk_maybe_upgrade_production_table', 5);
 
@@ -651,6 +656,33 @@ add_action('init', 'tlk_normalize_legacy_department_values', 20);
 /**
  * TLK production table form submissions
  */
+function tlk_can_backdate_production() {
+    return is_user_logged_in() && get_user_meta(get_current_user_id(), 'tlk_allow_backdated_production', true) === '1';
+}
+
+function tlk_backdate_user_profile($user) {
+    if (!current_user_can('manage_options') || !current_user_can('edit_user', $user->ID)) { return; }
+    wp_nonce_field('tlk_backdate_permission_' . $user->ID, 'tlk_backdate_permission_nonce');
+    ?>
+    <h2>TLK Production Permissions</h2>
+    <table class="form-table" role="presentation"><tr>
+        <th scope="row">Production access</th>
+        <td><label><input type="checkbox" name="tlk_allow_backdated_production" value="1" <?php checked(get_user_meta($user->ID, 'tlk_allow_backdated_production', true), '1'); ?>> Allow backdated production entries</label>
+        <p class="description">Allow this user to select a previous production date when submitting production entries.</p></td>
+    </tr></table>
+    <?php
+}
+add_action('show_user_profile', 'tlk_backdate_user_profile');
+add_action('edit_user_profile', 'tlk_backdate_user_profile');
+
+function tlk_save_backdate_user_profile($user_id) {
+    if (!current_user_can('manage_options') || !current_user_can('edit_user', $user_id)) { return; }
+    if (!isset($_POST['tlk_backdate_permission_nonce']) || !is_string($_POST['tlk_backdate_permission_nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['tlk_backdate_permission_nonce'])), 'tlk_backdate_permission_' . $user_id)) { return; }
+    update_user_meta($user_id, 'tlk_allow_backdated_production', isset($_POST['tlk_allow_backdated_production']) && $_POST['tlk_allow_backdated_production'] === '1' ? '1' : '0');
+}
+add_action('personal_options_update', 'tlk_save_backdate_user_profile');
+add_action('edit_user_profile_update', 'tlk_save_backdate_user_profile');
+
 function handle_production_form_submission() {
 
     if (
@@ -705,7 +737,19 @@ function handle_production_form_submission() {
     }
 
     $table_name = $wpdb->prefix . 'tlk_production';
-    $entry_date = current_time('mysql');
+    $submitted_at = current_time('mysql');
+    $entry_date = $submitted_at;
+    if (isset($_POST['production_date'])) {
+        if (!tlk_can_backdate_production()) {
+            wp_die('You are not allowed to select a production date.', '', array('response' => 403));
+        }
+        $selected = is_string($_POST['production_date']) ? wp_unslash($_POST['production_date']) : '';
+        $today = substr($submitted_at, 0, 10);
+        if (!preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/', $selected) || !checkdate((int) substr($selected, 5, 2), (int) substr($selected, 8, 2), (int) substr($selected, 0, 4)) || $selected < '1000-01-01' || $selected > $today) {
+            wp_die('Please select a valid production date that is today or earlier.');
+        }
+        $entry_date = $selected . substr($submitted_at, 10);
+    }
     $inserted   = 0;
 
     $saved_parts = get_option('tlk_part_names', array());
@@ -772,8 +816,9 @@ function handle_production_form_submission() {
                 'hours_worked' => $worked,
                 'entry_notes' => tlk_notes_enabled($department) ? sanitize_textarea_field($entry_notes[$index] ?? '') : '',
                 'entry_date' => $entry_date,
+                'submitted_at' => $submitted_at,
             ),
-            array('%d', '%s', '%s', '%d', '%f', '%s', '%s')
+            array('%d', '%s', '%s', '%d', '%f', '%s', '%s', '%s')
         );
 
         if ($result === false) {
@@ -832,24 +877,24 @@ function tlk_get_current_user_editable_entries() {
     }
 
     $table_name = $wpdb->prefix . 'tlk_production';
-    $now = current_time('mysql');
+    $cutoff = wp_date('Y-m-d H:i:s', time() - DAY_IN_SECONDS);
 
     if (tlk_unlimited_entry_edits_enabled()) {
         return $wpdb->get_results($wpdb->prepare(
-            "SELECT id, user_id, department, employee, qty, hours_worked, entry_notes, entry_date, updated_at FROM {$table_name} WHERE user_id = %d ORDER BY entry_date DESC",
+            "SELECT id, user_id, department, employee, qty, hours_worked, entry_notes, entry_date, submitted_at, updated_at FROM {$table_name} WHERE user_id = %d ORDER BY COALESCE(submitted_at, entry_date) DESC, id DESC",
             $user_id
         ), ARRAY_A);
     }
 
     return $wpdb->get_results(
         $wpdb->prepare(
-            "SELECT id, user_id, department, employee, qty, hours_worked, entry_notes, entry_date, updated_at
+            "SELECT id, user_id, department, employee, qty, hours_worked, entry_notes, entry_date, submitted_at, updated_at
              FROM {$table_name}
              WHERE user_id = %d
-               AND entry_date >= DATE_SUB(%s, INTERVAL 24 HOUR)
-             ORDER BY entry_date DESC",
+               AND COALESCE(submitted_at, entry_date) >= %s
+             ORDER BY COALESCE(submitted_at, entry_date) DESC, id DESC",
             $user_id,
-            $now
+            $cutoff
         ),
         ARRAY_A
     );
@@ -928,7 +973,7 @@ function tlk_handle_production_entry_update() {
 
     $entry = $wpdb->get_row(
         $wpdb->prepare(
-            "SELECT id, user_id, entry_date
+            "SELECT id, user_id, entry_date, submitted_at
              FROM {$table_name}
              WHERE id = %d
                AND user_id = %d
@@ -946,12 +991,12 @@ function tlk_handle_production_entry_update() {
     $timezone = wp_timezone();
     $entry_time = DateTimeImmutable::createFromFormat(
         'Y-m-d H:i:s',
-        $entry['entry_date'],
+        ($entry['submitted_at'] ?? $entry['entry_date']),
         $timezone
     );
     $now = new DateTimeImmutable('now', $timezone);
 
-    if (!$entry_time || (!tlk_unlimited_entry_edits_enabled() && $entry_time->modify('+24 hours') < $now)) {
+    if (!$entry_time || (!tlk_unlimited_entry_edits_enabled() && $entry_time->getTimestamp() + DAY_IN_SECONDS < $now->getTimestamp())) {
         wp_die('This production entry can no longer be edited because the 24-hour edit window has expired.');
     }
 
