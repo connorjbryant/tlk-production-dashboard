@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TLK Production Dashboard
  * Description: Production dashboard for TLK Precision
- * Version: 4.0.8
+ * Version: 4.0.13
  * License: GPL-2.0+
  */
 
@@ -23,7 +23,7 @@ function tlk_dash_enqueue_assets(){
         return;
     }
 
-    $version = '4.0.8';
+    $version = '4.0.13';
 
     wp_enqueue_style(
         'tlk_dash_styles',
@@ -841,7 +841,7 @@ function handle_production_form_submission() {
     }
 
     if ($advanced && $inserted) {
-        $saved_parts[$department] = array_values(array_unique($saved_parts[$department]));
+        $saved_parts[$department] = array_values(array_unique($saved_parts[$department] ?? array()));
         update_option('tlk_part_names', $saved_parts, false);
         $history = get_option('tlk_part_entry_history', array());
         update_option('tlk_part_entry_history', array_merge($history, $part_details), false);
@@ -1000,6 +1000,31 @@ function tlk_handle_production_entry_update() {
         wp_die('This production entry can no longer be edited because the 24-hour edit window has expired.');
     }
 
+    // Part details are linked to the aggregate row by production ID.
+    $history = (array) get_option('tlk_part_entry_history', array());
+    $existing_parts = array_filter($history, static function ($part) use ($entry_id) {
+        return (int) ($part['production_id'] ?? 0) === $entry_id;
+    });
+    $new_parts = array();
+    $edit_parts = isset($_POST['edit_parts_present']) && ($existing_parts || tlk_advanced_enabled($department));
+    if ($edit_parts) {
+        $names = (array) wp_unslash($_POST['edit_part_name'] ?? array());
+        $counts = (array) wp_unslash($_POST['edit_part_qty'] ?? array());
+        foreach ($names as $i => $name) {
+            $name = sanitize_text_field($name);
+            $count = count($names) === 1 ? ($name === '' ? '' : (string) $qty) : ($counts[$i] ?? '');
+            if ($name === '' && ($count === '' || $count === '0')) continue;
+            if ($name === '' || !ctype_digit((string) $count) || (int) $count < 1) {
+                wp_die('Enter a part name and a positive whole-number quantity for each part.');
+            }
+            $new_parts[] = array('production_id' => $entry_id, 'employee' => $employee,
+                'department' => $department, 'date' => $entry['entry_date'], 'part' => $name, 'qty' => (int) $count);
+        }
+        if ($new_parts) $qty = array_sum(array_column($new_parts, 'qty'));
+    } elseif ($existing_parts) {
+        wp_die('Part details must be included when editing this entry.');
+    }
+
     $updated = $wpdb->update(
         $table_name,
         array(
@@ -1033,6 +1058,18 @@ function tlk_handle_production_entry_update() {
             'Database update failed: ' .
             esc_html($wpdb->last_error)
         );
+    }
+
+    if ($edit_parts) {
+        $history = array_values(array_filter($history, static function ($part) use ($entry_id) {
+            return (int) ($part['production_id'] ?? 0) !== $entry_id;
+        }));
+        update_option('tlk_part_entry_history', array_merge($history, $new_parts), false);
+        if ($new_parts) {
+            $saved = (array) get_option('tlk_part_names', array());
+            $saved[$department] = array_values(array_unique(array_merge($saved[$department] ?? array(), array_column($new_parts, 'part'))));
+            update_option('tlk_part_names', $saved, false);
+        }
     }
 
     $redirect_to = isset($_POST['redirect_to'])
@@ -2374,6 +2411,25 @@ function tlk_advanced_enabled($department) {
 function tlk_saved_parts($department) {
     $parts = get_option('tlk_part_names', array());
     return isset($parts[$department]) && is_array($parts[$department]) ? $parts[$department] : array();
+}
+// Read-only suggestions for corrections, including legacy production history.
+function tlk_edit_part_options() {
+    $options = array();
+    foreach (array('Pouring', 'Machining', 'Assembly & Packaging', 'Flex Rock') as $dept) {
+        $options[$dept] = tlk_saved_parts($dept);
+    }
+    foreach ((array) get_option('tlk_part_entry_history', array()) as $part) {
+        $dept = $part['department'] ?? '';
+        $name = $part['part'] ?? '';
+        if (isset($options[$dept]) && is_string($name) && trim($name) !== '') $options[$dept][] = $name;
+    }
+    foreach ($options as &$names) {
+        $names = array_values(array_unique($names));
+        natcasesort($names);
+        $names = array_values($names);
+    }
+    unset($names);
+    return $options;
 }
 function tlk_save_department_targets() {
     if (!tlk_can_manage_employee_performance()) {

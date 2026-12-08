@@ -1371,3 +1371,25 @@ body.tlk-prod-dash .tlk-production-card .tlk-quota-label {
   white-space: nowrap;
   z-index: 999;
 }
+/* Recent-entry part corrections */
+body.tlk-prod-dash .recent-entry__form { flex-wrap: wrap !important; align-items: flex-start !important; }
+body.tlk-prod-dash .recent-entry__form .recent-entry__field { min-width: 0 !important; flex: 1 1 105px !important; }
+body.tlk-prod-dash .recent-entry__form .tlk-edit-parts { flex: 2.5 1 300px !important; }
+body.tlk-prod-dash .recent-entry__form .tlk-edit-notes { flex: 1 1 100% !important; order: 2; }
+body.tlk-prod-dash .recent-entry__form .recent-entry__save { align-self: flex-start !important; margin-top: 30px; }
+body.tlk-prod-dash .recent-entry__form .recent-entry__updated { flex: 1 1 100% !important; order: 3; }
+.tlk-edit-parts[hidden], .tlk-edit-notes[hidden] { display: none !important; }
+.tlk-edit-part-line { display: grid; grid-template-columns: minmax(0, 1fr) 75px auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.tlk-edit-part-picker { display: flex; min-width: 0; align-items: center; gap: 4px; }
+.dash-container .recent-entry__form .tlk-edit-part-picker input { min-width: 0; flex: 1 1 0; }
+.dash-container .recent-entry__form .tlk-edit-part-select { width: 42%; min-width: 110px; max-width: 180px; flex: 0 0 42%; padding: 0 8px; cursor: pointer; }
+.tlk-edit-add-part, .tlk-edit-remove-part { cursor: pointer; }
+@media (max-width: 900px) {
+  body.tlk-prod-dash .recent-entry__form .recent-entry__field { flex: 1 1 40% !important; }
+  body.tlk-prod-dash .recent-entry__form .tlk-edit-parts { flex: 1 1 100% !important; }
+  body.tlk-prod-dash .recent-entry__form .recent-entry__save { margin-top: 0; }
+}
+
+/* A single part uses the main quantity field. */
+.tlk-edit-parts:not(.tlk-edit-multiple) .tlk-edit-part-line { grid-template-columns: minmax(0, 1fr) auto; }
+body.tlk-prod-dash .recent-entry__form .tlk-edit-parts:not(.tlk-edit-multiple) input[name="edit_part_qty[]"] { display: none !important; }

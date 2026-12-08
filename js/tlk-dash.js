@@ -142,6 +142,66 @@ jQuery(document).ready(function ($) {
         var enabled = !!((entrySettings.notes || {})[$(this).val()]);
         $field.prop('hidden', !enabled).find('textarea').prop('disabled', !enabled);
     });
+    function updateEditParts($form, refreshOptions) {
+        var $field = $form.find('.tlk-edit-parts'), dept = $form.find('[name=department]').val();
+        var enabled = $field.attr('data-has-parts') === '1' || !!(entrySettings.enabled || {})[dept];
+        $field.prop('hidden', !enabled).find('input,button,select').prop('disabled', !enabled);
+        if (refreshOptions) {
+            var optionsNode = $field.find('.tlk-edit-part-options')[0];
+            var options = optionsNode ? JSON.parse(optionsNode.textContent) : {};
+            var $list = $field.find('datalist').empty();
+            (options[dept] || []).forEach(function(part){ $list.append($('<option>').val(part)); });
+            $field.find('.tlk-edit-part-select').each(function(){
+                var $select = $(this).empty().append($('<option>').val('').text('Choose part'));
+                (options[dept] || []).forEach(function(part){ $select.append($('<option>').val(part).text(part)); });
+            });
+        }
+        var $lines = $field.find('.tlk-edit-part-line');
+        var multiple = enabled && $lines.length > 1;
+        var $qty = $form.find('[name=qty]');
+        $field.toggleClass('tlk-edit-multiple', multiple);
+        $field.find('.tlk-edit-part-label').text(multiple ? 'Part name / Quantity produced' : 'Part name');
+        if (!multiple) {
+            $qty.prop('readonly', false);
+            $lines.find('[name="edit_part_qty[]"]').val($lines.find('[name="edit_part_name[]"]').val() ? $qty.val() : '');
+            return;
+        }
+        var total = 0, hasParts = false;
+        if (enabled) $field.find('.tlk-edit-part-line').each(function(){
+            var name = $(this).find('[name="edit_part_name[]"]').val();
+            var qty = $(this).find('[name="edit_part_qty[]"]').val();
+            if (name.trim() || qty) { hasParts = true; total += Number(qty) || 0; }
+        });
+        $qty.prop('readonly', true);
+        if (hasParts) $qty.val(total);
+    }
+    $('.recent-entry__form').each(function(){ updateEditParts($(this)); });
+    $(document).on('change input', '.recent-entry__form [name=department], .recent-entry__form [name=qty], .tlk-edit-part-line input', function(){ updateEditParts($(this).closest('form'), this.name === 'department'); });
+    $(document).on('change', '.tlk-edit-part-select', function(){
+        if (this.value) $(this).siblings('input').val(this.value).trigger('input');
+        this.value = '';
+    });
+    $(document).on('click', '.tlk-edit-add-part', function(){
+        var $field = $(this).closest('.tlk-edit-parts');
+        var $line = $field.find('.tlk-edit-part-line').first().clone();
+        $line.find('input,select').val('');
+        $field.find('.tlk-edit-part-lines').append($line);
+        updateEditParts($field.closest('form'));
+        dashboardDirty = true;
+        $line.find('input').first().trigger('focus');
+    });
+    $(document).on('click', '.tlk-edit-remove-part', function(){
+        var $line = $(this).closest('.tlk-edit-part-line'), $form = $line.closest('form');
+        if ($form.find('.tlk-edit-part-line').length > 1) {
+            $line.remove();
+            if ($form.find('.tlk-edit-part-line').length === 1) {
+                $form.find('[name=qty]').val($form.find('[name="edit_part_qty[]"]').val() || 0);
+            }
+        }
+        else $line.find('input').val('');
+        dashboardDirty = true;
+        updateEditParts($form);
+    });
     updateNotesVisibility();
     function addPart($row) {
         var dept = $('#department').val();

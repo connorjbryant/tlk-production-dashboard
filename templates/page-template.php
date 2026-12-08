@@ -59,6 +59,10 @@ $employee_roster = $can_manage_employee_roster ? tlk_get_employee_roster(false) 
 $editable_entries = tlk_get_current_user_editable_entries();
 
 $edit_redirect = get_permalink();
+$edit_parts_by_id = array();
+foreach ((array) get_option('tlk_part_entry_history', array()) as $detail) {
+    if (!empty($detail['production_id'])) $edit_parts_by_id[(int) $detail['production_id']][] = $detail;
+}
 
 $currentMonth = (int) date('n');
 
@@ -184,7 +188,7 @@ $selectedBg = plugin_dir_url(dirname(__FILE__)) . 'images/' . $currentMonth . '.
 
                     <div class="production-entry-field"><label>Hours worked:</label><input type="number" name="hours_worked[]" min="1" max="10" step="1" required></div>
                 <div class="production-entry-field tlk-entry-notes" hidden><label>Notes (optional):</label><textarea name="entry_notes[]" rows="2" disabled></textarea></div>
-                <div class="tlk-advanced-parts" hidden><label>Part name / Quantity produced</label><div class="tlk-part-lines"></div><button type="button" class="tlk-add-part">+ Add another part</button></div>
+                <div class="tlk-advanced-parts" hidden><label class="tlk-edit-part-label">Part name</label><div class="tlk-part-lines"></div><button type="button" class="tlk-add-part">+ Add another part</button></div>
                 <button type="button" class="production-remove-row" aria-label="Remove employee entry">Remove</button>
                 </div>
             </div>
@@ -217,7 +221,7 @@ $selectedBg = plugin_dir_url(dirname(__FILE__)) . 'images/' . $currentMonth . '.
                     <input type="number" name="hours_worked[]" min="1" max="10" step="1" required>
                 </div>
                 <div class="production-entry-field tlk-entry-notes" hidden><label>Notes (optional):</label><textarea name="entry_notes[]" rows="2" disabled></textarea></div>
-                <div class="tlk-advanced-parts" hidden><label>Part name / Quantity produced</label><div class="tlk-part-lines"></div><button type="button" class="tlk-add-part">+ Add another part</button></div>
+                <div class="tlk-advanced-parts" hidden><label class="tlk-edit-part-label">Part name</label><div class="tlk-part-lines"></div><button type="button" class="tlk-add-part">+ Add another part</button></div>
                 <button type="button" class="production-remove-row" aria-label="Remove employee entry">Remove</button>
             </div>
         </template>
@@ -246,6 +250,7 @@ $selectedBg = plugin_dir_url(dirname(__FILE__)) . 'images/' . $currentMonth . '.
             <div class="recent-entries__list">
                 <?php foreach ($editable_entries as $entry) : ?>
                     <?php
+                    $entry_parts = $edit_parts_by_id[(int) $entry['id']] ?? array();
                     $entry_time = new DateTimeImmutable(
                         $entry['entry_date'],
                         wp_timezone()
@@ -260,6 +265,7 @@ $selectedBg = plugin_dir_url(dirname(__FILE__)) . 'images/' . $currentMonth . '.
                                 <strong><?php echo esc_html($entry['employee']); ?></strong>
                                 <span><?php echo esc_html(ucfirst($entry['department'])); ?></span>
                                 <span><?php echo esc_html(number_format_i18n((int) $entry['qty'])); ?> parts</span>
+                                <?php if ($entry_parts): ?><span><?php echo esc_html(implode(', ', array_column($entry_parts, 'part'))); ?></span><?php endif; ?>
                             </span>
 
                             <span class="recent-entry__meta">
@@ -360,6 +366,23 @@ $selectedBg = plugin_dir_url(dirname(__FILE__)) . 'images/' . $currentMonth . '.
                                 <div class="recent-entry__field"><label>Hours worked</label><input type="number" name="hours_worked" min="1" max="10" step="1" value="<?php echo esc_attr(isset($entry['hours_worked']) ? $entry['hours_worked'] : 10); ?>" required></div>
                                 <div class="recent-entry__field tlk-edit-notes" data-notes-enabled="<?php echo esc_attr(wp_json_encode(get_option('tlk_notes_departments', array()))); ?>" <?php if (!tlk_notes_enabled($entry['department'])) echo 'hidden'; ?>>
                                     <label>Notes (optional)</label><textarea name="entry_notes" rows="3" <?php disabled(!tlk_notes_enabled($entry['department'])); ?>><?php echo esc_textarea($entry['entry_notes'] ?? ''); ?></textarea>
+                                </div>
+                                <?php $edit_options = tlk_edit_part_options(); ?>
+                                <div class="recent-entry__field tlk-edit-parts" data-has-parts="<?php echo $entry_parts ? '1' : '0'; ?>" <?php if (!$entry_parts && !tlk_advanced_enabled($entry['department'])) echo 'hidden'; ?>>
+                                    <label class="tlk-edit-part-label">Part name</label>
+                                    <input type="hidden" name="edit_parts_present" value="1">
+                                    <div class="tlk-edit-part-lines">
+                                        <?php foreach ($entry_parts ?: array(array('part' => '', 'qty' => '')) as $part): ?>
+                                            <div class="tlk-part-line tlk-edit-part-line">
+                                                <div class="tlk-edit-part-picker"><input type="text" name="edit_part_name[]" aria-label="Part name" placeholder="Part name" list="edit-parts-<?php echo absint($entry['id']); ?>" value="<?php echo esc_attr($part['part']); ?>"><select class="tlk-edit-part-select" aria-label="Choose an available part"><option value="">Choose part</option><?php foreach ($edit_options[$entry['department']] ?? array() as $name): ?><option value="<?php echo esc_attr($name); ?>"><?php echo esc_html($name); ?></option><?php endforeach; ?></select></div>
+                                                <input type="number" name="edit_part_qty[]" aria-label="Part quantity" min="1" step="1" placeholder="Qty" value="<?php echo esc_attr($part['qty']); ?>">
+                                                <button type="button" class="tlk-edit-remove-part" aria-label="Remove part">×</button>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                    <script type="application/json" class="tlk-edit-part-options"><?php echo wp_json_encode( $edit_options, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?></script>
+                                    <datalist id="edit-parts-<?php echo absint($entry['id']); ?>"><?php foreach ($edit_options[$entry['department']] ?? array() as $name): ?><option value="<?php echo esc_attr($name); ?>"></option><?php endforeach; ?></datalist>
+                                    <button type="button" class="tlk-edit-add-part">+ Add another part</button>
                                 </div>
                                 <button type="submit" class="recent-entry__save">
                                     Save Changes
