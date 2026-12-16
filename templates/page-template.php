@@ -431,6 +431,7 @@ $selectedBg = plugin_dir_url(dirname(__FILE__)) . 'images/' . $currentMonth . '.
                 Production Statistics by Department
                 <span>(<?php echo esc_html($current_period); ?>)</span>
             </h1>
+            <span id="tlk-clock"><?php echo esc_html(wp_date('g:i:s A')); ?></span>
         </div>
 
         <div class="tlk-production-grid">

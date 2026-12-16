@@ -1061,7 +1061,7 @@ body.tlk-prod-dash .tlk-production-card--single .tlk-production-card__image {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   width: 100%;
   min-height: 70px;
   overflow: hidden;
@@ -1095,6 +1095,28 @@ body.tlk-prod-dash .tlk-production-card--single .tlk-production-card__image {
   padding: 15px 20px;
   text-align: center;
   color: #fff;
+}
+
+.tlk-stats-video-header #tlk-clock {
+  background: rgba(35, 35, 35, 0.75);
+  box-sizing: border-box;
+  color: #fff;
+  display: block;
+  font-family: Hind, sans-serif;
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: -0.44px;
+  line-height: 1.1;
+  margin: 0;
+  overflow-wrap: break-word;
+  padding: 15px 20px;
+  position: relative;
+  text-align: center;
+  text-size-adjust: 100%;
+  unicode-bidi: isolate;
+  z-index: 1;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .tlk-stats-video-header .tlk-stats-title span {

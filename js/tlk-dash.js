@@ -371,4 +371,19 @@ jQuery(document).ready(function ($) {
     });
 
     updateDepartmentImage();
+
+    function updateClock() {
+        $('#tlk-clock').text(
+            new Date().toLocaleTimeString('en-US', {
+                timeZone: 'America/Indiana/Indianapolis',
+                hour: 'numeric',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+            })
+        );
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
 });
