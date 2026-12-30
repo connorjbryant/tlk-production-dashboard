@@ -36,7 +36,7 @@ $current_month = (int) wp_date('n');
 
 $on_time = tlk_get_on_time_delivery($current_year, $current_month);
 
-$current_period = wp_date('F Y', mktime(0, 0, 0, $current_month, 1, $current_year));
+$current_period = wp_date('F Y');
 $cnc_performance = tlk_get_department_performance('Machining', $current_year, $current_month);
 $pouring_performance = tlk_get_department_performance('Pouring', $current_year, $current_month);
 $flex_performance = tlk_get_department_performance('Flex Rock', $current_year, $current_month);
@@ -64,7 +64,7 @@ foreach ((array) get_option('tlk_part_entry_history', array()) as $detail) {
     if (!empty($detail['production_id'])) $edit_parts_by_id[(int) $detail['production_id']][] = $detail;
 }
 
-$currentMonth = (int) date('n');
+$currentMonth = $current_month;
 
 $selectedBg = plugin_dir_url(dirname(__FILE__)) . 'images/' . $currentMonth . '.jpg';
 
